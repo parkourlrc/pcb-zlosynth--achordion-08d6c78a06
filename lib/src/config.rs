@@ -19,12 +19,16 @@ impl Config {
     pub fn tonic_controlled_by_solo_cv(&self) -> bool {
         self.config & (1 << 3) != 0
     }
+
+    pub fn pots_pickup(&self) -> bool {
+        self.config & (1 << 4) != 0
+    }
 }
 
 impl From<u8> for Config {
     fn from(other: u8) -> Self {
         Self {
-            config: other & 0b1111,
+            config: other & 0b1_1111,
         }
     }
 }
@@ -43,6 +47,7 @@ impl From<Config> for [bool; 8] {
         value[1] = other.modes_ordered_by_brightness();
         value[2] = other.mode_controlled_by_detune_cv();
         value[3] = other.tonic_controlled_by_solo_cv();
+        value[4] = other.pots_pickup();
 
         value
     }

@@ -7,6 +7,7 @@ use hal::adc::{Adc, Enabled};
 use hal::pac::{ADC1, ADC2};
 
 use achordion_lib::config::Config;
+use achordion_lib::pickup::Pickup;
 use achordion_lib::store::Parameters;
 
 use crate::system::Button;
@@ -50,10 +51,14 @@ pub struct Controls {
 
     parameters: Parameters,
 
-    last_note_pot_reading: f32,
-    last_wavetable_pot_reading: f32,
-    last_chord_pot_reading: f32,
-    last_detune_pot_reading: f32,
+    note_pickup: Pickup,
+    wavetable_pickup: Pickup,
+    chord_pickup: Pickup,
+    detune_pickup: Pickup,
+    scale_root_pickup: Pickup,
+    wavetable_bank_pickup: Pickup,
+    style_pickup: Pickup,
+    scale_mode_pickup: Pickup,
 
     note_source: NoteSource,
 
@@ -133,12 +138,14 @@ impl Controls {
 
             parameters,
 
-            // These values are used to cache the last read value while the pot
-            // is in its alternative mode (depending on the button state).
-            last_note_pot_reading: 0.0,
-            last_wavetable_pot_reading: 0.0,
-            last_chord_pot_reading: 0.0,
-            last_detune_pot_reading: 0.0,
+            note_pickup: Pickup::new(),
+            wavetable_pickup: Pickup::new(),
+            chord_pickup: Pickup::new(),
+            detune_pickup: Pickup::new(),
+            scale_root_pickup: Pickup::new(),
+            wavetable_bank_pickup: Pickup::new(),
+            style_pickup: Pickup::new(),
+            scale_mode_pickup: Pickup::new(),
 
             note_source: NoteSource::Pot,
 
@@ -331,10 +338,18 @@ impl Controls {
     }
 
     fn reconcile_note(&mut self) {
-        if !self.button.active() {
-            self.last_note_pot_reading = self.pot2.value();
-        };
-        let pot = self.last_note_pot_reading;
+        if self.button.active() {
+            self.note_pickup.release();
+        } else {
+            follow_pot(
+                &mut self.note_pickup,
+                &mut self.parameters.last_note_pot_reading,
+                self.pot2.value(),
+                self.parameters.config.pots_pickup(),
+                true,
+            );
+        }
+        let pot = self.parameters.last_note_pot_reading;
 
         self.parameters.note = if self.cv1.connected() {
             // Keep the multiplier below 5, so assure that the result won't get
@@ -354,10 +369,18 @@ impl Controls {
     }
 
     fn reconcile_wavetable(&mut self) {
-        if !self.button.active() {
-            self.last_wavetable_pot_reading = self.pot1.value();
+        if self.button.active() {
+            self.wavetable_pickup.release();
+        } else {
+            follow_pot(
+                &mut self.wavetable_pickup,
+                &mut self.parameters.last_wavetable_pot_reading,
+                self.pot1.value(),
+                self.parameters.config.pots_pickup(),
+                true,
+            );
         }
-        let pot = self.last_wavetable_pot_reading;
+        let pot = self.parameters.last_wavetable_pot_reading;
 
         self.parameters.wavetable = if self.cv3.connected() {
             // CV is centered around zero, suited for LFO.
@@ -370,16 +393,32 @@ impl Controls {
     }
 
     fn reconcile_wavetable_bank(&mut self) {
-        if self.wavetable_bank_pot_active() {
-            self.parameters.bank = self.pot1.value();
-        };
+        if self.button.active() {
+            follow_pot(
+                &mut self.wavetable_bank_pickup,
+                &mut self.parameters.bank,
+                self.pot1.value(),
+                self.parameters.config.pots_pickup(),
+                self.pot1.active(),
+            );
+        } else {
+            self.wavetable_bank_pickup.release();
+        }
     }
 
     fn reconcile_chord(&mut self) {
-        if !self.button.active() {
-            self.last_chord_pot_reading = self.pot4.value();
-        };
-        let pot = self.last_chord_pot_reading;
+        if self.button.active() {
+            self.chord_pickup.release();
+        } else {
+            follow_pot(
+                &mut self.chord_pickup,
+                &mut self.parameters.last_chord_pot_reading,
+                self.pot4.value(),
+                self.parameters.config.pots_pickup(),
+                true,
+            );
+        }
+        let pot = self.parameters.last_chord_pot_reading;
 
         self.parameters.chord = if self.cv5.connected() {
             if self.parameters.chord_quantization {
@@ -409,16 +448,32 @@ impl Controls {
     }
 
     fn reconcile_style(&mut self) {
-        if self.style_pot_active() {
-            self.parameters.style = self.pot4.value();
-        };
+        if self.button.active() {
+            follow_pot(
+                &mut self.style_pickup,
+                &mut self.parameters.style,
+                self.pot4.value(),
+                self.parameters.config.pots_pickup(),
+                self.pot4.active(),
+            );
+        } else {
+            self.style_pickup.release();
+        }
     }
 
     fn reconcile_detune(&mut self) {
-        if !self.button.active() {
-            self.last_detune_pot_reading = self.pot3.value();
-        };
-        let pot = self.last_detune_pot_reading;
+        if self.button.active() {
+            self.detune_pickup.release();
+        } else {
+            follow_pot(
+                &mut self.detune_pickup,
+                &mut self.parameters.last_detune_pot_reading,
+                self.pot3.value(),
+                self.parameters.config.pots_pickup(),
+                true,
+            );
+        }
+        let pot = self.parameters.last_detune_pot_reading;
 
         self.parameters.detune = if self.cv4.connected() && !self.mode_controlled_by_detune_cv() {
             // CV is centered around zero, suited for LFO.
@@ -443,17 +498,39 @@ impl Controls {
     }
 
     fn reconcile_scale_root(&mut self) {
+        let pot_followed = if self.button.active() {
+            follow_pot(
+                &mut self.scale_root_pickup,
+                &mut self.parameters.last_scale_root_pot_reading,
+                self.pot2.value(),
+                self.parameters.config.pots_pickup(),
+                self.pot2.active(),
+            )
+        } else {
+            self.scale_root_pickup.release();
+            false
+        };
+
         if self.cv2.connected() && self.tonic_controlled_by_solo_cv() {
             self.parameters.scale_root = self.cv2_sample_to_voct(self.cv2.value());
-        } else if self.scale_root_pot_active() {
+        } else if pot_followed {
             const HALF_SEMITONE: f32 = 0.5 / 12.0;
-            self.parameters.scale_root = self.pot2.value() * 0.98 - HALF_SEMITONE;
+            self.parameters.scale_root =
+                self.parameters.last_scale_root_pot_reading * 0.98 - HALF_SEMITONE;
         }
     }
 
     fn reconcile_scale_mode(&mut self) {
-        if self.scale_mode_pot_active() {
-            self.parameters.last_scale_mode_pot_reading = self.pot3.value();
+        if self.button.active() {
+            follow_pot(
+                &mut self.scale_mode_pickup,
+                &mut self.parameters.last_scale_mode_pot_reading,
+                self.pot3.value(),
+                self.parameters.config.pots_pickup(),
+                self.pot3.active(),
+            );
+        } else {
+            self.scale_mode_pickup.release();
         }
 
         let pot = self.parameters.last_scale_mode_pot_reading;
@@ -483,7 +560,7 @@ impl Controls {
         }
 
         if matches!(self.configuration_state, ConfigurationState::Active) && self.pot1.active() {
-            const OPTIONS: i32 = 4;
+            const OPTIONS: i32 = 5;
             let scale = f32::powi(2.0, OPTIONS);
             let config = (self.pot1.value() * scale - 0.01) as u8;
             self.parameters.config = Config::from(config);
@@ -640,6 +717,30 @@ impl Controls {
         let voct = transposed_sample * VOCT_CV_RANGE;
         voct * self.parameters.cv5_calibration_ratio + self.parameters.cv5_calibration_offset
     }
+}
+
+// Let the value follow the pot. Without pickup, the value jumps to the pot
+// position whenever the pot moves. With pickup, the value is left untouched
+// until the pot reaches it. Returns true if the value follows the pot.
+// NOTE: Prevent inlining to save flash, this is called for each of the 8
+// pot-controlled parameters.
+#[inline(never)]
+fn follow_pot(
+    pickup: &mut Pickup,
+    value: &mut f32,
+    pot: f32,
+    pickup_enabled: bool,
+    pot_moved: bool,
+) -> bool {
+    let follows = if pickup_enabled {
+        pickup.update(*value, pot)
+    } else {
+        pot_moved
+    };
+    if follows {
+        *value = pot;
+    }
+    follows
 }
 
 fn calculate_calibration(c_a: f32, c_b: f32) -> Result<(f32, f32), ()> {

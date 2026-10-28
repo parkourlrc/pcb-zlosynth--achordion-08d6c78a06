@@ -6,6 +6,11 @@ backwards compatibility.
 
 ## Unreleased
 
+* Introduce knob pickup (soft takeover) as an option in the configuration
+  menu. When enabled, a parameter changes only once its knob reaches the
+  parameter's current value. This applies to both primary and secondary
+  parameters, and to the values restored after power on.
+
 ## 2.5.0
 
 * Use better footprints.

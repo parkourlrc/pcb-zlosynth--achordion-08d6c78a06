@@ -25,6 +25,11 @@ pub struct Parameters {
     pub scale_root: f32,
     pub scale_mode: f32,
     pub last_scale_mode_pot_reading: f32,
+    pub last_scale_root_pot_reading: f32,
+    pub last_note_pot_reading: f32,
+    pub last_wavetable_pot_reading: f32,
+    pub last_chord_pot_reading: f32,
+    pub last_detune_pot_reading: f32,
     pub amplitude: f32,
     pub cv1_calibration_ratio: f32,
     pub cv1_calibration_offset: f32,
@@ -51,6 +56,11 @@ impl Default for Parameters {
             scale_root: 0.0,
             scale_mode: 0.0,
             last_scale_mode_pot_reading: 0.0,
+            last_scale_root_pot_reading: 0.0,
+            last_note_pot_reading: 0.0,
+            last_wavetable_pot_reading: 0.0,
+            last_chord_pot_reading: 0.0,
+            last_detune_pot_reading: 0.0,
             amplitude: 0.0,
             cv1_calibration_ratio: 1.0,
             cv1_calibration_offset: 0.0,
@@ -90,6 +100,17 @@ impl Parameters {
                 self.last_scale_mode_pot_reading,
                 other.last_scale_mode_pot_reading,
             )
+            && f32_close(
+                self.last_scale_root_pot_reading,
+                other.last_scale_root_pot_reading,
+            )
+            && f32_close(self.last_note_pot_reading, other.last_note_pot_reading)
+            && f32_close(
+                self.last_wavetable_pot_reading,
+                other.last_wavetable_pot_reading,
+            )
+            && f32_close(self.last_chord_pot_reading, other.last_chord_pot_reading)
+            && f32_close(self.last_detune_pot_reading, other.last_detune_pot_reading)
             && f32_close(self.amplitude, other.amplitude)
             && self.cv1_calibration_ratio == other.cv1_calibration_ratio
             && self.cv1_calibration_offset == other.cv1_calibration_offset
@@ -123,7 +144,7 @@ lazy_static! {
 }
 
 // This constant is used to invalidate data when needed
-const TOKEN: u16 = 102;
+const TOKEN: u16 = 103;
 
 pub struct InvalidData;
 
@@ -282,6 +303,11 @@ mod tests {
             scale_root: 0.6,
             scale_mode: 0.7,
             last_scale_mode_pot_reading: 0.75,
+            last_scale_root_pot_reading: 0.76,
+            last_note_pot_reading: 0.77,
+            last_wavetable_pot_reading: 0.78,
+            last_chord_pot_reading: 0.79,
+            last_detune_pot_reading: 0.81,
             amplitude: 0.8,
             cv1_calibration_ratio: 0.9,
             cv1_calibration_offset: 0.91,

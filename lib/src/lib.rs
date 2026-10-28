@@ -14,6 +14,7 @@ extern crate approx;
 pub mod config;
 pub mod display;
 pub mod instrument;
+pub mod pickup;
 pub mod probe;
 pub mod store;
 pub mod wavetable;
